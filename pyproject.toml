@@ -5,6 +5,8 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "httpx>=0.29.0",
     "openai>=3.61.0",
     "pinecone>=10.3.0",
     "python-dotenv>=1.2.4",
