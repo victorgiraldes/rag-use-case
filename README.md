@@ -75,17 +75,17 @@ Art. 49. O consumidor pode desistir do contrato, no prazo de 7 dias a contar de 
 Parágrafo único. Se o consumidor exercitar o direito de arrependimento previsto neste artigo...
 ```
 
-The first run downloads the tokenizer from Hugging Face, which needs no account. For now the script prints the 11 articles that exceed the 400-token budget. Still to do:
+11 articles exceed the 400-token budget. Each of them is split into 2 or 3 parts, and every part repeats the header and the article's opening statement. The 118 articles become 132 chunks. The first run downloads the tokenizer from Hugging Face, which needs no account.
 
-- split those articles into parts;
-- give each chunk an id;
-- write `data/processed/chunks.jsonl`.
+The chunks are built in memory but not saved yet. Still to do: give each chunk an id and write them to `data/processed/chunks.jsonl`.
 
 ## Design decisions
 
 - **The article is the chunk.** Laws are cited by article, and an article usually holds a single rule. A whole chapter would mix subjects and blur the vector. A single item would lose the sentence that gives it meaning.
 - **Every chunk carries its heading path.** The vector only knows what is in the text. Art. 51 is the article on abusive clauses, but its opening sentence never uses the word "abusive". The heading "Das Cláusulas Abusivas" carries that word into the chunk, at a cost of about 38 tokens per chunk.
-- **At most 400 tokens per chunk.** `multilingual-e5-large` reads up to 507 tokens and silently drops the rest, and 6 articles are longer than that. Long articles will be split into parts. Each part repeats the article's opening statement, the *caput*, so it keeps its context.
+- **At most 400 tokens per chunk.** `multilingual-e5-large` reads up to 507 tokens and silently drops the rest, and 6 articles are longer than that. Long articles are split into parts. Each part repeats the article's opening statement, the *caput*, so it keeps its context.
+
+  **Known limitation:** the split happens between lines, so a list can end up in a different part from the sentence that introduces it. In Art. 18, items II and III of § 6º land in a part that lacks "§ 6º São impróprios ao uso e consumo:". Splitting between whole paragraphs would fix it.
 
 ## Project layout
 

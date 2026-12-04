@@ -12,7 +12,7 @@ Usage:
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from tokenizers import Tokenizer
@@ -96,25 +96,45 @@ def article_text(article: Article) -> str:
     return "\n".join([LAW_NAME, heading_path, *article.lines])
 
 
-def count_tokens(text: str) -> int:    
+def count_tokens(text: str) -> int:
     return len(TOKENIZER.encode("passage: " + text).ids)
+
+
+def split_article(article: Article) -> list[str]:
+    """Return the chunk texts of an article: one or several parts if it is too long"""
+
+    article_as_text = article_text(article)
+    count = count_tokens(article_as_text)
+
+    if count <= TOKENS_BUDGET:
+        return [article_as_text]
+
+    caput = article.lines[0]
+    rest = article.lines[1:]
+
+    parts = []
+    current = []
+
+    for line in rest:
+        candidate = article_text(replace(article, lines=[caput, *current, line]))
+
+        if count_tokens(candidate) <= TOKENS_BUDGET:
+            current.append(line)
+        else:
+            parts.append(article_text(replace(article, lines=[caput, *current])))
+            current = [line]
+
+    parts.append(article_text(replace(article, lines=[caput, *current])))
+
+    return parts
 
 
 def main() -> None:
     lines = PROCESSED_PATH.read_text(encoding="utf-8").splitlines()
     articles = parse_articles(lines)
 
-    oversized = []
-    
     for article in articles:
-        text = article_text(article)
-        count = count_tokens(text)
-        
-        if count > TOKENS_BUDGET:
-            oversized.append((count, article.number))
-
-    for count, number in sorted(oversized, reverse=True):
-        print(f"Art. {number}: {count} tokens")
+        split_article(article)
 
 
 if __name__ == "__main__":
