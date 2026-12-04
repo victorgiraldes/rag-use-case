@@ -26,7 +26,7 @@ Query (per question): embed the question → retrieve the closest chunks → add
 |---|---|---|
 | 0. Setup | Project, dependencies, API keys | Done |
 | 1. Extraction | Download the law and clean it to one provision per line | Done |
-| 2. Chunking | One chunk per article, within a 400-token budget | In progress |
+| 2. Chunking | One chunk per article, within a 400-token budget | Done |
 | 3. Indexing | Embed the chunks and upsert them into Pinecone | Planned |
 | 4. Retrieval | Find the articles most relevant to a question | Planned |
 | 5. Generation | Answer with GPT, citing the articles used | Planned |
@@ -60,7 +60,7 @@ Both files are in the repo, so this step is optional. If `data/raw/cdc.html` is 
 
 > **Don't open and save `data/raw/cdc.html` in an editor.** The page is encoded in windows-1252 without declaring it, and an editor may save it back as UTF-8, which breaks the extraction. If that happens, delete the file and run the script again.
 
-### Step 2: chunking (in progress)
+### Step 2: chunking
 
 ```bash
 uv run src/chunk.py
@@ -77,7 +77,17 @@ Parágrafo único. Se o consumidor exercitar o direito de arrependimento previst
 
 11 articles exceed the 400-token budget. Each of them is split into 2 or 3 parts, and every part repeats the header and the article's opening statement. The 118 articles become 132 chunks. The first run downloads the tokenizer from Hugging Face, which needs no account.
 
-The chunks are built in memory but not saved yet. Still to do: give each chunk an id and write them to `data/processed/chunks.jsonl`.
+The chunks are written to `data/processed/chunks.jsonl`, one JSON record per line. This is the record for Art. 49, with its text shortened:
+
+```json
+{"id": "cdc-art-49-p1", "article": "49", "part": 1, "title": "TÍTULO I - Dos Direitos do Consumidor", "chapter": "CAPÍTULO VI - Da Proteção Contratual", "section": "SEÇÃO I - Disposições Gerais", "text": "Código de Defesa do Consumidor (Lei 8.078/1990)\nTÍTULO I - ..."}
+```
+
+- `text` is what gets embedded. The other fields become metadata in step 3, so a search result can say which article it came from.
+- The id is `cdc-art-{article}-p{part}`. An article that fits in one chunk has only `-p1`, and Art. 51 has `-p1`, `-p2` and `-p3`.
+- An article with no chapter or no section has no `chapter` or `section` key, because Pinecone rejects null metadata.
+
+The file is in the repo, so you can go straight to step 3. Running the script again rewrites it with the same content.
 
 ## Design decisions
 
@@ -86,15 +96,17 @@ The chunks are built in memory but not saved yet. Still to do: give each chunk a
 - **At most 400 tokens per chunk.** `multilingual-e5-large` reads up to 507 tokens and silently drops the rest, and 6 articles are longer than that. Long articles are split into parts. Each part repeats the article's opening statement, the *caput*, so it keeps its context.
 
   **Known limitation:** the split happens between lines, so a list can end up in a different part from the sentence that introduces it. In Art. 18, items II and III of § 6º land in a part that lacks "§ 6º São impróprios ao uso e consumo:". Splitting between whole paragraphs would fix it.
+- **Chunk ids come from the text, not from chance.** Pinecone overwrites a vector when it receives one with an id it already has. Since `cdc-art-49-p1` is always the same chunk, indexing the law again updates the vectors instead of adding duplicates. Random ids, such as UUIDs, would add a new copy of every chunk on each run.
 
 ## Project layout
 
 ```
-src/extract.py            step 1: download and clean the law
-src/chunk.py              step 2: split it into chunks
-data/raw/cdc.html         the page exactly as downloaded
-data/processed/cdc.txt    the clean text, one provision per line
-.env.example              the API keys needed from step 3 on
+src/extract.py               step 1: download and clean the law
+src/chunk.py                 step 2: split it into chunks
+data/raw/cdc.html            the page exactly as downloaded
+data/processed/cdc.txt       the clean text, one provision per line
+data/processed/chunks.jsonl  the chunks, one JSON record per line
+.env.example                 the API keys needed from step 3 on
 ```
 
 ## Source

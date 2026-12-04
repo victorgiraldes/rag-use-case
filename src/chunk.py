@@ -11,6 +11,7 @@ Usage:
     uv run src/chunk.py
 """
 
+import json
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -19,6 +20,7 @@ from tokenizers import Tokenizer
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PROCESSED_PATH = PROJECT_ROOT / "data" / "processed" / "cdc.txt"
+CHUNKS_PATH = PROJECT_ROOT / "data" / "processed" / "chunks.jsonl"
 
 # First line of every chunk. It tells the retriever and the LLM which law the
 # text belongs to, which matters once more laws are indexed.
@@ -129,12 +131,39 @@ def split_article(article: Article) -> list[str]:
     return parts
 
 
+def build_records(article: Article) -> list[dict]:
+    """Return one record per chunk of the article, ready to be saved as JSON"""
+    parts = split_article(article)
+    records = []
+
+    for i, text in enumerate(parts, start=1):
+        chunk_id = f"cdc-art-{article.number}-p{i}"
+
+        record = {
+            "id": chunk_id,
+            "article": article.number,
+            "part": i,
+            "title": article.title,
+            "chapter": article.chapter,
+            "section": article.section,
+            "text": text,
+        }
+
+        # Pinecone rejects null metadata: drop the keys that have no value.
+        record = {key: value for key, value in record.items() if value is not None}
+        records.append(record)
+
+    return records
+
+
 def main() -> None:
     lines = PROCESSED_PATH.read_text(encoding="utf-8").splitlines()
     articles = parse_articles(lines)
 
-    for article in articles:
-        split_article(article)
+    with open(CHUNKS_PATH, "w", encoding="utf-8") as f:
+        for article in articles:
+            for record in build_records(article):
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 if __name__ == "__main__":
